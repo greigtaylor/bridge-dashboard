@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Assistant bridge</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a65;--line:#e3e1da;--accent:#2f5d50;
+--work:#1f5fa8;--personal:#8a4fa0;--shared:#57701f;--warn:#b4541a;--bad:#a8322a;--ok:#2f6b3a}
+@media(prefers-color-scheme:dark){:root{--bg:#161614;--card:#21211e;--ink:#eceae4;--mute:#a09e97;
+--line:#34332f;--accent:#7fc0ac;--work:#7fb2ee;--personal:#cf9be2;--shared:#aac66a;--warn:#e9975f;--bad:#ef8279;--ok:#86c891}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0;font-weight:650}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:26px 0 10px}
+main{max-width:860px;margin:0 auto;padding:4px 16px 60px}
+nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+nav button{border:0;background:none;color:var(--mute);padding:6px 10px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:var(--warn);color:#fff;font-size:12px;text-align:center;margin-left:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.need{border-left:4px solid var(--warn)}
+.row{display:flex;gap:10px;align-items:baseline;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}
+.row:hover{background:color-mix(in srgb,var(--line) 35%,transparent)}
+.when{color:var(--mute);font-size:12.5px;white-space:nowrap;width:86px;flex:none}
+.what{flex:1;min-width:0;overflow-wrap:anywhere}
+.chip{font-size:11.5px;padding:1px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.work{color:var(--work)}.personal{color:var(--personal)}.shared{color:var(--shared)}.unsure{color:var(--warn)}
+.mute{color:var(--mute)}.small{font-size:13px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button.act{font:inherit;font-weight:600;padding:8px 16px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.act.yes{background:var(--ok);border-color:var(--ok);color:#fff}
+button.act.no{color:var(--bad);border-color:var(--bad)}
+button.act.w{color:var(--work);border-color:var(--work)}button.act.p{color:var(--personal);border-color:var(--personal)}
+button.act:disabled{opacity:.5;cursor:default}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border-radius:8px;padding:10px 12px;margin:10px 0 0;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:340px;overflow:auto}
+input,select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+input[type=password],input[type=text]{width:100%}
+label{display:block;margin:12px 0 4px;font-weight:600}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12.5px;color:var(--mute);font-weight:600}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.filters button{font:inherit;font-size:13px;padding:3px 11px;border-radius:14px;border:1px solid var(--line);background:none;color:var(--mute);cursor:pointer}
+.filters button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#stopbar{max-width:860px;margin:12px auto 0;padding:0 16px}
+#stopall{width:100%;font:inherit;font-size:17px;font-weight:700;padding:14px;border-radius:12px;border:0;color:#fff;background:var(--bad);cursor:pointer}
+#stopall.go{background:var(--ok)}#stopall:disabled{opacity:.6}
+#stopnote{margin-top:6px;text-align:center;color:var(--mute)}
+.day{font-size:12.5px;font-weight:650;color:var(--mute);padding:12px 4px 4px;text-transform:uppercase;letter-spacing:.05em}
+.prev{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;max-width:90vw;z-index:9}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
+.dot.off{background:var(--warn)}
+a{color:var(--accent)}
+.hide{display:none}
+@media(max-width:520px){#abox th:nth-child(3),#abox td:nth-child(3){display:none}.when{width:64px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Assistant bridge</h1>
+  <span id="state" class="small mute"></span>
+  <nav id="nav" class="hide">
+    <button data-v="feed" class="on">Activity</button>
+    <button data-v="needs">Needs you<span id="count" class="badge hide"></span></button>
+    <button data-v="profile">What they know</button>
+    <button data-v="assistants">Assistants</button>
+  </nav>
+</header>
+<div id="stopbar" class="hide"><button id="stopall"></button><div id="stopnote" class="small"></div></div>
+<main>
+  <section id="signin" class="hide">
+    <div class="card">
+      <h2 style="margin-top:0">Connect this browser</h2>
+      <p>This page holds no data of its own. It reads your two private bridges straight from GitHub using a key that stays in this browser only.</p>
+      <label for="repo-personal">Personal bridge</label>
+      <input id="repo-personal" type="text" autocomplete="off" placeholder="yourname/assistant-bridge-personal">
+      <label for="repo-work">Work bridge (leave as is until it exists)</label>
+      <input id="repo-work" type="text" autocomplete="off" placeholder="yourname/assistant-bridge-work">
+      <label for="token">GitHub key</label>
+      <input id="token" type="password" placeholder="github_pat_..." autocomplete="off">
+      <p class="small mute">Create one at GitHub, Settings, Developer settings, Fine grained tokens. Limit it to your two assistant-bridge repositories only, with Contents set to Read and write, and Actions set to Read only.</p>
+      <div class="btns"><button class="act yes" id="connect">Connect</button></div>
+      <p id="signerr" class="small" style="color:var(--bad)"></p>
+    </div>
+  </section>
+
+  <section id="v-needs" class="view hide"></section>
+
+  <section id="v-feed" class="view hide">
+    <h2>What your assistants have been doing</h2>
+    <div class="filters" id="filters"></div>
+    <div class="card" id="feedlist" style="padding:4px 12px"></div>
+  </section>
+
+  <section id="v-profile" class="view hide"></section>
+
+  <section id="v-assistants" class="view hide">
+    <div id="abox"></div>
+    <h2>Steward (the always on part)</h2>
+    <div class="card small" id="health">Checking</div>
+    <p class="small"><a href="#" id="signout">Disconnect this browser</a></p>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+                set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+                del(k){ try { localStorage.removeItem(k); } catch(e){} } };
+const API = "https://api.github.com/repos/";
+let token = store.get("bridge.token");
+let bridges = [
+  { side: "personal", repo: store.get("bridge.repo.personal") || guess("assistant-bridge-personal") },
+  { side: "work", repo: store.get("bridge.repo.work") || guess("assistant-bridge-work") } ];
+function guess(name){ const m = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i); return m ? m[1] + "/" + name : ""; }
+let decided = {}, filter = "all", timer = null, dirty = false;
+
+function el(tag, attrs, ...kids){
+  const n = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    if (k === "class") n.className = attrs[k];
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), attrs[k]);
+    else n.setAttribute(k, attrs[k]);
+  }
+  for (const kid of kids) if (kid != null) n.append(kid);
+  return n;
+}
+function toast(msg){ const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 4500); }
+
+async function gh(repo, path, opts){
+  opts = opts || {};
+  const res = await fetch(API + repo + path, {
+    method: opts.method || "GET",
+    headers: { "Authorization": "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28",
+               "Accept": opts.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json" },
+    body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" });
+  if (!res.ok) { const e = new Error("GitHub said " + res.status); e.status = res.status; throw e; }
+  return opts.raw ? res.text() : res.json();
+}
+const b64 = (s) => btoa(unescape(encodeURIComponent(s)));
+const unb64 = (s) => decodeURIComponent(escape(atob(s.replace(/\n/g, ""))));
+const live = () => bridges.filter((b) => b.cfg);
+
+function parseItem(text){
+  const meta = {}; let body = text;
+  if (text.startsWith("---")) {
+    const end = text.indexOf("\n---", 3);
+    if (end > 0) {
+      for (const line of text.slice(3, end).split("\n")) {
+        const m = line.match(/^([A-Za-z_]+):\s*(.*)$/); if (m) meta[m[1]] = m[2].trim(); }
+      body = text.slice(end + 4).trim();
+    }
+  }
+  return { meta, body };
+}
+function idTime(id){ const m = id.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/);
+  return m ? new Date(Date.UTC(+m[1], m[2]-1, +m[3], +m[4], +m[5], +m[6])) : new Date(0); }
+function when(d){ const now = new Date(), same = d.toDateString() === now.toDateString();
+  const t = d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  return same ? t : d.toLocaleDateString([], {day:"numeric", month:"short"}) + " " + t; }
+function nameOf(b, a){ if (a === "steward") return "The bridge"; if (a === "greig") return "you";
+  return b.cfg && b.cfg.assistants[a] ? b.cfg.assistants[a].label : (a || "Someone"); }
+function cap(t){ return t.charAt(0).toUpperCase() + t.slice(1); }
+const itemCache = new Map();
+function loadItem(r){ if (!itemCache.has(r.path)) itemCache.set(r.path, gh(r.b.repo, "/contents/" + r.path, { raw: true }).then(parseItem).catch(() => null)); return itemCache.get(r.path); }
+function firstLine(t){ const l = (t || "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith(">") && !x.startsWith("#")); return l.length ? (l[0].length > 140 ? l[0].slice(0, 140) + "…" : l[0]) : ""; }
+function sentence(r, it){
+  const who = cap(nameOf(r.b, r.from)), m = it ? it.meta : {};
+  const txt = (it && firstLine(it.body)) || r.title;
+  if (/^Imported /.test(txt)) return "You approved an import offered by " + nameOf(r.b, r.from) + ": " + txt.slice(9);
+  if (r.kind === "message") { const to = nameOf(r.b, r.to); return who + " sent " + to + " a note about “" + (m.subject || r.title) + "”"; }
+  if (r.kind === "memory") return who + " remembered: “" + ((it && firstLine(it.body)) || r.title) + "”";
+  if (r.kind === "soul") return "Your soul file gained a line, suggested by " + nameOf(r.b, r.from) + ": “" + ((it && firstLine(it.body)) || r.title) + "”";
+  return who + " shared a file: " + r.title;
+}
+function dayOf(d){ const n = new Date(), y = new Date(n - 864e5);
+  return d.toDateString() === n.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday" : d.toLocaleDateString([], {weekday: "long", day: "numeric", month: "long"}); }
+function stopState(){ const l = live(); return { all: l.length > 0 && l.every((b) => b.cfg.paused), some: l.some((b) => b.cfg.paused) }; }
+function renderStop(){
+  const st = stopState(), btn = $("stopall");
+  $("stopbar").classList.toggle("hide", !live().length);
+  btn.className = st.all ? "go" : ""; btn.textContent = st.all ? "Start everything again" : "Stop everything";
+  $("stopnote").textContent = st.all ? "Everything is stopped. No assistant is woken, and none may read or write. Nothing is lost."
+    : st.some ? "One bridge is stopped. Press to stop the other as well." : "One press stops both bridges at once. Nothing is lost.";
+}
+async function stopAll(){
+  const want = !stopState().all, btn = $("stopall"); btn.disabled = true;
+  const res = await Promise.all(live().filter((b) => !!b.cfg.paused !== want).map((b) => saveConfig(b, (c) => { c.paused = want; }, null)));
+  btn.disabled = false;
+  toast(res.every(Boolean) ? (want ? "Stopped. Both bridges are off." : "Started again.") : "Could not reach every bridge. Check the top of the page and press again.");
+  render();
+}
+function splitFrom(b, rest){
+  const names = Object.keys(b.cfg.assistants).concat(["steward"]).sort((x,y) => y.length - x.length);
+  for (const a of names) if (rest.startsWith(a + "-")) return [a, rest.slice(a.length + 1)];
+  return ["", rest];
+}
+function words(slug){ const s = slug.replace(/\.md$/, "").replace(/-/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function buildFeed(){
+  const rows = [];
+  for (const b of live()) for (const t of b.tree) {
+    const p = t.path.split("/"), file = p[p.length - 1];
+    const m = file.match(/^(\d{8}-\d{6}-[0-9a-f]{4})-(.*)$/);
+    if (!m || !["work","personal","shared"].includes(p[0])) continue;
+    const row = { id: m[1], time: idTime(m[1]), space: p[0], path: t.path, b: b };
+    if (p[1] === "inbox") { const f = splitFrom(b, m[2].replace(/^from-/, ""));
+      Object.assign(row, { kind: "message", to: p[2], done: p.includes("done"), from: f[0], title: words(f[1]) }); }
+    else if (p[1] === "proposals" && p[2] === "merged") { const f = splitFrom(b, m[2]);
+      if (p[0] === "shared" && b.side !== "personal") continue;
+      Object.assign(row, { kind: p[0] === "shared" ? "soul" : "memory", from: f[0], title: words(f[1]) }); }
+    else if (p[1] === "files") { const f = splitFrom(b, m[2]); Object.assign(row, { kind: "file", from: f[0], title: f[1] }); }
+    else continue;
+    rows.push(row);
+  }
+  rows.sort((x,y) => x.id < y.id ? 1 : -1);
+  return rows;
+}
+
+async function loadBridge(b){
+  try {
+    const head = await gh(b.repo, "/git/trees/main?recursive=1");
+    const tree = head.tree.filter((t) => t.type === "blob");
+    const c = await gh(b.repo, "/contents/config/bridge.json");
+    const cfg = JSON.parse(unb64(c.content));
+    const paths = tree.filter((t) => /^pending\/[^/]+\/[^/]+\/item\.md$/.test(t.path));
+    const pending = await Promise.all(paths.map(async (t) => {
+      const it = parseItem(await gh(b.repo, "/contents/" + t.path, { raw: true }));
+      const dir = t.path.replace(/\/item\.md$/, "");
+      it.meta.id = it.meta.id || dir.split("/").pop(); it.b = b;
+      it.files = tree.filter((x) => x.path.startsWith(dir + "/") && !x.path.endsWith("/item.md")).map((x) => x.path);
+      return it; }));
+    Object.assign(b, { tree, cfg, pending, error: null });
+  } catch (e) { b.error = e.status || "offline"; if (!b.cfg) { b.tree = []; b.pending = []; } }
+}
+async function refresh(){
+  await Promise.all(bridges.map(loadBridge));
+  if (!live().length) {
+    const codes = bridges.map((b) => b.error);
+    if (codes.some((c) => c === 401 || c === 403 || c === 404)) { signOut("That key could not open either bridge. Check the key and the repository names."); return; }
+    $("state").textContent = "Offline, retrying"; return;
+  }
+  const all = [].concat(...live().map((b) => b.pending));
+  for (const id in decided) if (!all.some((p) => p.meta.id === id && p.meta.needs === decided[id])) delete decided[id];
+  const st = $("state"); st.replaceChildren();
+  for (const b of bridges) st.append(el("span", {style: "margin-right:10px"},
+    el("span", {class: "dot" + (b.cfg && !b.cfg.paused ? "" : " off")}),
+    b.side + (b.cfg ? (b.cfg.paused ? " stopped" : " running") : " not connected")));
+  render();
+}
+
+function render(){
+  renderStop(); renderNeeds(); renderFeed(); renderAssistants();
+  const n = [].concat(...live().map((b) => b.pending)).filter((p) => !decided[p.meta.id]).length;
+  $("count").textContent = n; $("count").classList.toggle("hide", n === 0);
+  document.title = (n ? "(" + n + ") " : "") + "Assistant bridge";
+}
+
+function renderNeeds(){
+  const box = $("v-needs"); box.replaceChildren(el("h2", null, "Waiting for your decision"));
+  const all = [].concat(...live().map((b) => b.pending));
+  const open = all.filter((p) => !decided[p.meta.id]);
+  if (!open.length) box.append(el("div", {class: "card mute"}, "Nothing needs you."));
+  for (const p of open) {
+    const m = p.meta, label = m.needs === "label", b = p.b;
+    const card = el("div", {class: "card need"},
+      el("div", null, el("strong", null, m.subject || "(no subject)"), " ",
+         el("span", {class: "chip " + b.side}, b.side + " bridge")),
+      el("div", {class: "small mute"}, nameOf(b, m.from) + (m.to && m.to !== "greig" ? " to " + nameOf(b, m.to) : "") +
+         " · " + when(idTime(m.id)) + " · " + ({misplaced: "in the wrong place", import: "import to review", soul: "soul change", action: "wants to act outside the bridge", "entry-conflict": "two facts disagree"}[m.kind] || m.kind || "message")),
+      el("div", {class: "small", style: "margin-top:6px"}, "Why you are being asked: " + (m.reason || "an assistant asked") + "."),
+      (m.kind === "import" || m.kind === "misplaced") ? importList(p) : el("pre", null, p.body || "(no text)"));
+    if (p.files.length) card.append(el("div", {class: "small", style: "margin-top:8px"}, "Attached: ",
+      ...p.files.map((f) => el("a", {href: "https://github.com/" + b.repo + "/blob/main/" + f, target: "_blank", rel: "noopener", style: "margin-right:10px"}, f.split("/").pop()))));
+    const btns = el("div", {class: "btns"});
+    const add = (text, cls, d) => btns.append(el("button", {class: "act " + cls, onclick: (ev) => decide(p, d, ev.target)}, text));
+    if (m.kind === "misplaced") {
+      const dest = bridges.find((x) => x.side === m.belongs && x.cfg);
+      if (dest) btns.append(el("button", {class: "act yes", onclick: (ev) => moveAcross(p, dest, ev.target)}, "Move ticked lines to the " + m.belongs + " bridge"));
+      else btns.append(el("span", {class: "small mute"}, "The " + m.belongs + " bridge is not connected here, so these cannot be moved yet."));
+      add("Discard", "no", "reject");
+    } else if (label) { add("Work: deliver it", "w", "work"); add("Personal: remove it from the work bridge", "p", "personal"); add("Discard", "no", "reject"); }
+    else { add("Approve", "yes", "approve"); add("Reject", "no", "reject"); }
+    card.append(btns); box.append(card);
+  }
+  const waiting = all.filter((p) => decided[p.meta.id]);
+  if (waiting.length) box.append(el("div", {class: "card small mute"}, waiting.length + " decision(s) sent. The steward applies them within about a minute."));
+}
+
+function importList(p){
+  const box = el("div", {style: "margin-top:10px"}, el("div", {class: "small mute"}, p.meta.kind === "misplaced"
+    ? "Untick any line you do not want moved. Unticked lines are discarded."
+    : "Untick any line you do not want kept. Soul lines are read by every assistant on both bridges. Memory lines stay on this bridge."));
+  p.body.split("\n").forEach((line, i) => {
+    const m = line.match(/^- \[(soul|memory)\] \{([^}]*)\} (.+)$/); if (!m) return;
+    const cb = el("input", {type: "checkbox", "data-i": String(i), style: "margin-right:8px;flex:none"}); cb.checked = true;
+    box.append(el("label", {style: "display:flex;align-items:baseline;font-weight:400;margin:6px 0"}, cb,
+      el("span", null, el("span", {class: "chip " + (m[1] === "soul" ? "shared" : p.b.side)}, m[1]), " ", m[3], el("span", {class: "mute small"}, "  (" + m[2] + ")"))));
+  });
+  p.box = box; return box;
+}
+function newId(){ const d = new Date().toISOString().replace(/[-:]/g, ""); return d.slice(0, 8) + "-" + d.slice(9, 15) + "-" + Math.floor(Math.random() * 65536).toString(16).padStart(4, "0"); }
+async function moveAcross(p, dest, btn){
+  const all = btn.parentNode.querySelectorAll("button"); all.forEach((x) => x.disabled = true);
+  const keep = [...p.box.querySelectorAll("input:checked")].map((x) => p.body.split("\n")[+x.dataset.i]);
+  if (dest.side === "work") keep.forEach((l, i) => keep[i] = l.replace("- [soul]", "- [memory]"));
+  try {
+    if (keep.length) {
+      const id = newId(), from = nameOf(p.b, p.meta.from);
+      const item = ["---", "from: greig", "to: greig", "space: " + dest.side, "sent: " + new Date().toISOString(), "kind: import",
+        "subject: Moved by you from " + from + " on the " + p.b.side + " bridge", "id: " + id, "needs: approval",
+        "reason: you moved these here from the dashboard", "---", "", keep.join("\n"), ""].join("\n");
+      await gh(dest.repo, "/contents/pending/greig/" + id + "/item.md", { method: "PUT", body: { message: "greig moved items from the " + p.b.side + " bridge", content: b64(item) } });
+      await gh(dest.repo, "/contents/decisions/" + id + ".json", { method: "PUT", body: { message: "greig approved his own move",
+        content: b64(JSON.stringify({ id: id, decision: "approve", at: new Date().toISOString(), via: "dashboard" })) } });
+    }
+    await gh(p.b.repo, "/contents/decisions/" + p.meta.id + ".json", { method: "PUT", body: { message: "greig moved " + p.meta.id,
+      content: b64(JSON.stringify({ id: p.meta.id, decision: "moved", at: new Date().toISOString(), via: "dashboard" })) } });
+    decided[p.meta.id] = p.meta.needs; toast("Moved " + keep.length + " line(s) to the " + dest.side + " bridge."); render();
+  } catch (e) { toast("Could not move that (" + e.message + "). Try again."); all.forEach((x) => x.disabled = false); }
+}
+async function decide(p, decision, btn){
+  const all = btn.parentNode.querySelectorAll("button"); all.forEach((x) => x.disabled = true);
+  try {
+    await gh(p.b.repo, "/contents/decisions/" + p.meta.id + ".json", { method: "PUT", body: {
+      message: "greig decided " + p.meta.id + ": " + decision,
+      content: b64(JSON.stringify({ id: p.meta.id, decision: decision, at: new Date().toISOString(), via: "dashboard",
+        skip: p.box ? [...p.box.querySelectorAll("input:not(:checked)")].map((x) => +x.dataset.i) : [] })) } });
+    decided[p.meta.id] = p.meta.needs; toast("Sent: " + decision + ". Applied within about a minute."); render();
+  } catch (e) { toast("Could not send that (" + e.message + "). Try again."); all.forEach((x) => x.disabled = false); }
+}
+
+function renderFeed(){
+  const rows = buildFeed();
+  const f = $("filters"); f.replaceChildren();
+  for (const k of ["all", "personal", "work", "messages", "memories", "files"])
+    f.append(el("button", {class: filter === k ? "on" : "", onclick: () => { filter = k; renderFeed(); }}, k.charAt(0).toUpperCase() + k.slice(1)));
+  const shown = rows.filter((r) => filter === "all" || r.b.side === filter ||
+    (filter === "messages" && r.kind === "message") || (filter === "files" && r.kind === "file") ||
+    (filter === "memories" && (r.kind === "memory" || r.kind === "soul"))).slice(0, 150);
+  const list = $("feedlist"); list.replaceChildren();
+  if (!shown.length) list.append(el("div", {class: "row mute", style: "cursor:default"}, "Nothing has happened yet."));
+  let day = "";
+  shown.forEach((r, i) => {
+    if (dayOf(r.time) !== day) { day = dayOf(r.time); list.append(el("div", {class: "day"}, day)); }
+    const text = el("span", null, sentence(r, null)), prev = el("span", {class: "prev"}), holder = el("div");
+    const state = r.kind === "message" ? el("span", {class: "mute small"}, r.done ? "  ·  dealt with" : "  ·  waiting for " + nameOf(r.b, r.to)) : null;
+    list.append(el("div", {class: "row", onclick: () => openItem(r, holder)},
+      el("span", {class: "when"}, r.time.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})),
+      el("span", {class: "what"}, text, state, prev, holder),
+      el("span", {class: "chip " + r.b.side}, r.b.side)));
+    if (i < 40 && r.kind !== "file") loadItem(r).then((it) => { if (!it) return; text.textContent = sentence(r, it);
+      if (r.kind === "message") prev.textContent = firstLine(it.body); });
+  });
+}
+async function openItem(r, holder){
+  if (holder.firstChild) { holder.replaceChildren(); return; }
+  if (r.kind === "file") { holder.append(el("div", {class: "small"}, el("a", {href: "https://github.com/" + r.b.repo + "/blob/main/" + r.path, target: "_blank", rel: "noopener", onclick: (e) => e.stopPropagation()}, "Open on GitHub"))); return; }
+  const it = await loadItem(r);
+  holder.append(it ? el("pre", {onclick: (e) => e.stopPropagation()}, it.body) : el("div", {class: "small mute"}, "Could not load this item."));
+}
+
+async function renderProfile(){
+  const box = $("v-profile"); box.replaceChildren();
+  const files = [["personal", "shared/soul.md", "Soul: how to work with you (every assistant reads this, on both bridges)"],
+                 ["personal", "personal/memory.md", "Personal memory (personal bridge only)"],
+                 ["work", "shared/soul.md", "The copy of the soul on the work bridge"],
+                 ["work", "work/memory.md", "Work memory (work bridge only)"]];
+  for (const [side, path, title] of files) {
+    const b = bridges.find((x) => x.side === side); if (!b.cfg) continue;
+    const pre = el("pre", {style: "max-height:none;margin:0;background:none;padding:0"}, "Loading");
+    box.append(el("h2", null, title), el("div", {class: "card"}, pre,
+      el("p", {class: "small"}, el("a", {href: "https://github.com/" + b.repo + "/blob/main/" + path, target: "_blank", rel: "noopener"}, "Open on GitHub"))));
+    gh(b.repo, "/contents/" + path, { raw: true }).then((t) => pre.textContent = t).catch(() => pre.textContent = "Not there yet.");
+  }
+}
+
+function renderAssistants(){
+  if (dirty) return;
+  const box = $("abox"); box.replaceChildren();
+  const wake = { "webhook": "instant signal", "schedule": "its own schedule", "claude-action": "GitHub, instantly", "codex-action": "GitHub, instantly", "none": "when you open it" };
+  for (const b of bridges) {
+    box.append(el("h2", null, b.side + " bridge"));
+    if (!b.cfg) { box.append(el("div", {class: "card mute"}, "Not connected. Either " + b.repo + " does not exist yet, or the key does not cover it.")); continue; }
+    const save = el("button", {class: "act yes", disabled: "", onclick: () => saveConfig(b, (c) => {
+      t.querySelectorAll("select").forEach((s) => { const a = c.assistants[s.dataset.a];
+        if (!a) return;
+        if (s.dataset.k !== "on") a.autonomy = s.value;
+        else if (s.value === "remove") { delete c.assistants[s.dataset.a];
+          const o = bridges.find((x) => x !== b && x.cfg && x.cfg.assistants[s.dataset.a]);
+          if (o) { c.elsewhere = c.elsewhere || {}; c.elsewhere[s.dataset.a] = o.side; } }
+        else a.enabled = s.value === "on"; }); }, "Saved.")}, "Save changes");
+    const touch = () => { dirty = true; save.disabled = false; };
+    const t = el("table", null, el("tr", null, el("th", null, "Assistant"), el("th", null, "Switch"), el("th", null, "Woken by"), el("th", null, "Permission")));
+    for (const a in b.cfg.assistants) {
+      if (a === "greig") continue;
+      const s = b.cfg.assistants[a];
+      const sw = el("select", {"data-a": a, "data-k": "on", onchange: touch});
+      for (const [v, text] of [["off", "Off"], ["on", "On"]].concat(a === "tester" ? [] : [["remove", "Remove from this bridge"]])) { const o = el("option", {value: v}, text); if ((s.enabled ? "on" : "off") === v) o.selected = true; sw.append(o); }
+      const pm = el("select", {"data-a": a, "data-k": "perm", onchange: touch});
+      for (const [v, text] of [["bridge-only", "Bridge only"], ["trusted", "Trusted"], ["full", "Full"]]) { const o = el("option", {value: v}, text); if (s.autonomy === v) o.selected = true; pm.append(o); }
+      t.append(el("tr", null, el("td", null, el("strong", null, s.label)), el("td", null, sw), el("td", {class: "small mute"}, wake[s.wake] || s.wake), el("td", null, pm)));
+    }
+    box.append(el("div", {class: "card"},
+      el("div", {style: "display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px"},
+        el("div", null, el("strong", null, b.cfg.paused ? "Stopped" : "Running"), el("div", {class: "small mute"}, "While stopped, no assistant on this bridge is woken, and none may read or write. Messages are kept.")),
+        el("button", {class: "act " + (b.cfg.paused ? "yes" : "no"), onclick: () => saveConfig(b, (c) => { c.paused = !c.paused; }, b.cfg.paused ? "Started." : "Stopped.")}, b.cfg.paused ? "Start this bridge" : "Stop this bridge")),
+      el("div", {style: "overflow-x:auto"}, t), el("div", {class: "btns"}, save)));
+  }
+  box.append(addForm());
+  box.append(el("p", {class: "small mute"}, "Remove from this bridge: use this to make an assistant personal only or work only. Afterwards, also take away its GitHub access to that repository, and ask it to sort what it knows about you. Off: the assistant may not read or write, and anything it writes is removed. Bridge only: may do anything inside the bridge, and asks you before anything outside it. Trusted: may also do things outside that are easy to undo. Full: acts without asking."));
+}
+function setupPrompt(name, label, b, wake){
+  const dir = "~/" + b.repo.split("/")[1];
+  return ["You have a standing job called the assistant bridge. Remember these rules.", "",
+    "My private GitHub repository https://github.com/" + b.repo + " is the hub where my " + b.side + " AI assistants leave each other messages, files and memories. Your name there is \"" + name + "\". You are a " + b.side + " assistant only.", "",
+    "Set up now:",
+    "1. Clone the repository to " + dir + " and confirm you can push to it. If you cannot push, ask me for a token through a secure prompt, not in chat.",
+    "2. Run: tools/bridge iam " + name,
+    "3. Read BRIDGE.md and follow it exactly. Run: tools/bridge whoami",
+    "4. Run: tools/bridge inbox   and   tools/bridge recall",
+    wake === "schedule" ? "5. Create a recurring task that runs every hour: \"cd " + dir + ", run tools/bridge inbox, act on each message within the rules in BRIDGE.md, finish each with tools/bridge done, and flag anything I told you that belongs on the other bridge. Stay silent unless something needs me.\"" : "5. Check the bridge at the start of every session.",
+    "6. Sort what you know about me, as described under \"Things in the wrong place\" in BRIDGE.md.",
+    "7. Send a test: tools/bridge send tester \"" + label + " is connected\" --body \"Setup test.\"",
+    "8. Tell me what worked and what did not.", "",
+    "From now on: use tools/bridge send to hand something to another assistant, tools/bridge remember to keep a fact, tools/bridge ask before doing anything outside the bridge that a bridge message asks for. If tools/bridge says the bridge is STOPPED or that you are switched OFF, do nothing with it. Never put credentials, confidential material or customer data on the bridge."].join("\n");
+}
+function addForm(){
+  const name = el("input", {type: "text", placeholder: "For example Gemini Tasks"});
+  const side = el("select", null, el("option", {value: "personal"}, "Personal only"), el("option", {value: "work"}, "Work only"), el("option", {value: "both"}, "Both (think twice)"));
+  const wake = el("select", null, el("option", {value: "schedule"}, "By itself, on a schedule"), el("option", {value: "none"}, "Only when I open it"));
+  const out = addForm.out || (addForm.out = el("div"));
+  const go = el("button", {class: "act yes", onclick: async () => {
+    const label = name.value.trim(), key = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (key.length < 2) { toast("Give the assistant a name."); return; }
+    const homes = bridges.filter((b) => side.value === "both" || b.side === side.value);
+    if (homes.some((b) => !b.cfg)) { toast("That bridge is not connected here yet."); return; }
+    if (bridges.some((b) => b.cfg && (b.cfg.assistants[key] || (b.cfg.elsewhere || {})[key]))) { toast("That name is already in use."); return; }
+    go.disabled = true; let ok = true;
+    for (const b of live()) {
+      const home = homes.includes(b);
+      if (!home && side.value === "both") continue;
+      ok = await saveConfig(b, (c) => {
+        if (home) c.assistants[key] = { label: label, spaces: [b.side, "shared"], enabled: false, autonomy: "bridge-only", wake: wake.value, max_wakes_per_day: 30 };
+        else { c.elsewhere = c.elsewhere || {}; c.elsewhere[key] = side.value; }
+      }, null) && ok;
+    }
+    go.disabled = false; if (!ok) return;
+    out.replaceChildren(el("p", null, el("strong", null, label + " is added, switched off.")),
+      el("ol", {class: "small"}, el("li", null, "In " + label + ", connect GitHub and allow only " + homes.map((b) => b.repo).join(" and ") + "."),
+        el("li", null, "Switch " + label + " On above."), el("li", null, "Paste this to " + label + (homes.length > 1 ? ", once for each bridge." : "."))),
+      ...homes.map((b) => el("pre", null, setupPrompt(key, label, b, wake.value))));
+    name.value = ""; refresh();
+  }}, "Add, switched off");
+  return el("div", null, el("h2", null, "Add an assistant"), el("div", {class: "card"},
+    el("label", null, "Its name"), name, el("label", null, "Which bridge"), side, el("label", null, "How it checks for messages"), wake,
+    el("div", {class: "btns"}, go), out));
+}
+async function saveConfig(b, change, done){
+  try {
+    const c = await gh(b.repo, "/contents/config/bridge.json");
+    const fresh = JSON.parse(unb64(c.content)); change(fresh);
+    await gh(b.repo, "/contents/config/bridge.json", { method: "PUT", body: { message: "greig changed bridge settings",
+      content: b64(JSON.stringify(fresh, null, 2) + "\n"), sha: c.sha } });
+    b.cfg = fresh; dirty = false; if (done) { toast(done); refresh(); } return true;
+  } catch (e) { toast("Could not save (" + e.message + ")."); return false; }
+}
+async function renderHealth(){
+  const h = $("health"); h.replaceChildren();
+  for (const b of live()) {
+    try {
+      const r = await gh(b.repo, "/actions/runs?per_page=4");
+      h.append(el("div", null, el("strong", null, b.side)));
+      if (!r.workflow_runs.length) h.append(el("div", null, "No runs yet."));
+      for (const w of r.workflow_runs) h.append(el("div", null, el("span", {class: "dot" + (w.conclusion === "success" || !w.conclusion ? "" : " off")}),
+        when(new Date(w.created_at)) + " · " + w.event + " · " + (w.conclusion || w.status) + " ",
+        el("a", {href: w.html_url, target: "_blank", rel: "noopener"}, "details")));
+    } catch (e) { h.append(el("div", null, b.side + ": run history is not available with this key (it needs Actions set to Read only).")); }
+  }
+}
+
+function show(v){
+  document.querySelectorAll(".view").forEach((s) => s.classList.add("hide"));
+  $("v-" + v).classList.remove("hide");
+  document.querySelectorAll("#nav button").forEach((x) => x.classList.toggle("on", x.dataset.v === v));
+  if (v === "profile") renderProfile();
+  if (v === "assistants") renderHealth();
+}
+function signOut(msg){
+  store.del("bridge.token"); token = null; clearInterval(timer);
+  $("nav").classList.add("hide"); $("stopbar").classList.add("hide"); document.querySelectorAll(".view").forEach((s) => s.classList.add("hide"));
+  $("signin").classList.remove("hide"); $("signerr").textContent = msg || ""; $("state").textContent = "";
+  $("repo-personal").value = bridges[0].repo; $("repo-work").value = bridges[1].repo;
+}
+async function start(){
+  $("signin").classList.add("hide"); $("nav").classList.remove("hide"); show("feed");
+  $("state").textContent = "Loading"; await refresh();
+  clearInterval(timer); timer = setInterval(() => { if (!document.hidden && token) refresh(); }, 30000);
+}
+document.querySelectorAll("#nav button").forEach((x) => x.addEventListener("click", () => show(x.dataset.v)));
+$("stopall").addEventListener("click", stopAll);
+$("connect").addEventListener("click", () => {
+  bridges[0].repo = $("repo-personal").value.trim(); bridges[1].repo = $("repo-work").value.trim(); token = $("token").value.trim();
+  if (!bridges[0].repo || !token) { $("signerr").textContent = "Enter the personal bridge and the key."; return; }
+  store.set("bridge.repo.personal", bridges[0].repo); store.set("bridge.repo.work", bridges[1].repo);
+  store.set("bridge.token", token); $("token").value = ""; start(); });
+$("signout").addEventListener("click", (e) => { e.preventDefault(); signOut(""); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && token) refresh(); });
+if (token) start(); else signOut("");
+</script>
+</body>
+</html>
