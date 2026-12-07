@@ -52,6 +52,11 @@ th{font-size:12.5px;color:var(--mute);font-weight:600}
 #stopnote{margin-top:6px;text-align:center;color:var(--mute)}
 .day{font-size:12.5px;font-weight:650;color:var(--mute);padding:12px 4px 4px;text-transform:uppercase;letter-spacing:.05em}
 .prev{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.md h3{font-size:16px;margin:14px 0 6px}.md h4{font-size:14.5px;margin:14px 0 4px}.md h3:first-child,.md h4:first-child{margin-top:0}
+.md p{margin:6px 0}.md ul,.md ol{margin:4px 0 8px;padding-left:22px}.md li{margin:3px 0}
+.md code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);padding:1px 5px;border-radius:5px}
+.md blockquote{margin:6px 0;padding:2px 12px;border-left:3px solid var(--line);color:var(--mute)}
+.note{background:var(--bg);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:14px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;max-width:90vw;z-index:9}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
 .dot.off{background:var(--warn)}
@@ -376,9 +381,44 @@ async function openItem(r, holder){
   if (holder.firstChild) { holder.replaceChildren(); return; }
   if (r.kind === "file") { holder.append(el("div", {class: "small"}, el("a", {href: "https://github.com/" + r.b.repo + "/blob/main/" + r.path, target: "_blank", rel: "noopener", onclick: (e) => e.stopPropagation()}, "Open on GitHub"))); return; }
   const it = await loadItem(r);
-  holder.append(it ? el("pre", {onclick: (e) => e.stopPropagation()}, it.body) : el("div", {class: "small mute"}, "Could not load this item."));
+  holder.append(it ? el("div", {class: "note", onclick: (e) => e.stopPropagation()}, markdown(it.body)) : el("div", {class: "small mute"}, "Could not load this item."));
 }
 
+function inline(text){  // bold, italic, code and links, built as elements so nothing in a file can run
+  const out = document.createDocumentFragment(); let m;
+  const re = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_)/g; let last = 0;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.append(text.slice(last, m.index));
+    if (m[2]) out.append(el("strong", null, m[2])); else if (m[3]) out.append(el("code", null, m[3]));
+    else if (m[4]) out.append(el("a", {href: m[5], target: "_blank", rel: "noopener"}, m[4])); else out.append(el("em", null, m[6] || m[7]));
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.append(text.slice(last));
+  return out;
+}
+function markdown(src){
+  const out = el("div", {class: "md"}); let list = null, para = [], code = null;
+  const flush = () => { if (para.length) { out.append(el("p", null, inline(para.join(" ")))); para = []; } };
+  src = src.replace(/^---\n[\s\S]*?\n---\n/, "");
+  for (const raw of src.split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    if (/^```/.test(line)) { flush(); list = null; if (code) { out.append(code); code = null; } else code = el("pre", null, ""); continue; }
+    if (code) { code.textContent += raw + "\n"; continue; }
+    let m;
+    if (!line.trim()) { flush(); list = null; }
+    else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flush(); list = null; out.append(el(m[1].length === 1 ? "h3" : "h4", null, inline(m[2]))); }
+    else if ((m = line.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/))) { flush();
+      const ordered = /^\s*\d/.test(line); if (!list || (list.tagName === "OL") !== ordered) { list = el(ordered ? "ol" : "ul"); out.append(list); }
+      const k = m[1].match(/^\[([a-z0-9][a-z0-9-]*)\]\s+(.*)$/);
+      list.append(k ? el("li", {title: "Entry name: " + k[1]}, inline(k[2])) : el("li", null, inline(m[1]))); }
+    else if ((m = line.match(/^>\s?(.*)$/))) { flush(); list = null; out.append(el("blockquote", null, inline(m[1]))); }
+    else if (list && /^\s{2,}\S/.test(raw)) { list.lastChild.append(" ", inline(line.trim())); }
+    else { list = null; para.push(line.trim()); }
+  }
+  flush(); if (code) out.append(code);
+  if (!out.firstChild) out.append(el("p", {class: "mute"}, "Nothing here yet."));
+  return out;
+}
 async function renderProfile(){
   const box = $("v-profile"); box.replaceChildren();
   const files = [["personal", "shared/soul.md", "Soul: how to work with you (every assistant reads this, on both bridges)"],
@@ -387,10 +427,10 @@ async function renderProfile(){
                  ["work", "work/memory.md", "Work memory (work bridge only)"]];
   for (const [side, path, title] of files) {
     const b = bridges.find((x) => x.side === side); if (!b.cfg) continue;
-    const pre = el("pre", {style: "max-height:none;margin:0;background:none;padding:0"}, "Loading");
+    const pre = el("div", {class: "md"}, "Loading");
     box.append(el("h2", null, title), el("div", {class: "card"}, pre,
       el("p", {class: "small"}, el("a", {href: "https://github.com/" + b.repo + "/blob/main/" + path, target: "_blank", rel: "noopener"}, "Open on GitHub"))));
-    gh(b.repo, "/contents/" + path, { raw: true }).then((t) => pre.textContent = t).catch(() => pre.textContent = "Not there yet.");
+    gh(b.repo, "/contents/" + path, { raw: true }).then((t) => pre.replaceChildren(markdown(t))).catch(() => pre.textContent = "Not there yet.");
   }
 }
 
