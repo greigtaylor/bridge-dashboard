@@ -175,6 +175,8 @@ function sentence(r, it){
   const who = cap(nameOf(r.b, r.from)), m = it ? it.meta : {};
   const txt = (it && firstLine(it.body)) || r.title;
   if (/^Imported /.test(txt)) return "You approved an import offered by " + nameOf(r.b, r.from) + ": " + txt.slice(9);
+  if (m.kind === "mail-read") return who + " asked " + nameOf(r.b, r.to) + " about your email: “" + (m.subject || "").replace(/^Email question: /, "") + "”";
+  if (m.kind === "freebusy") return who + " asked " + nameOf(r.b, r.to) + " when you are free or busy: “" + (m.subject || "").replace(/^Free or busy: /, "") + "”";
   if (r.kind === "message") { const to = nameOf(r.b, r.to); return who + " sent " + to + " a note about “" + (m.subject || r.title) + "”"; }
   if (r.kind === "memory") return who + " remembered: “" + ((it && firstLine(it.body)) || r.title) + "”";
   if (r.kind === "soul") return "Your soul file gained a line, suggested by " + nameOf(r.b, r.from) + ": “" + ((it && firstLine(it.body)) || r.title) + "”";
@@ -357,7 +359,11 @@ function renderFeed(){
       el("span", {class: "what"}, text, state, prev, holder),
       el("span", {class: "chip " + r.b.side}, r.b.side)));
     if (i < 40 && r.kind !== "file") loadItem(r).then((it) => { if (!it) return; text.textContent = sentence(r, it);
-      if (r.kind === "message") prev.textContent = firstLine(it.body); });
+      if (r.kind === "message") prev.textContent = firstLine(it.body);
+      if (it.meta.kind === "mail-read" && (r.b.cfg.mail_readers || []).includes(r.from) && !prev.dataset.btn) { prev.dataset.btn = "1";
+        prev.after(el("button", {class: "act no", style: "margin-top:6px;padding:4px 10px;font-size:13px", onclick: (e) => { e.stopPropagation();
+          saveConfig(r.b, (c) => { c.mail_readers = (c.mail_readers || []).filter((x) => x !== r.from); }, cap(nameOf(r.b, r.from)) + " can no longer ask about your email."); }},
+          "Take " + nameOf(r.b, r.from) + " off the email list")); } });
   });
 }
 async function openItem(r, holder){
@@ -413,9 +419,25 @@ function renderAssistants(){
         el("div", null, el("strong", null, b.cfg.paused ? "Stopped" : "Running"), el("div", {class: "small mute"}, "While stopped, no assistant on this bridge is woken, and none may read or write. Messages are kept.")),
         el("button", {class: "act " + (b.cfg.paused ? "yes" : "no"), onclick: () => saveConfig(b, (c) => { c.paused = !c.paused; }, b.cfg.paused ? "Started." : "Stopped.")}, b.cfg.paused ? "Start this bridge" : "Stop this bridge")),
       el("div", {style: "overflow-x:auto"}, t), el("div", {class: "btns"}, save)));
+    if (b.side === "personal") box.append(mailCard(b));
   }
   box.append(addForm());
   box.append(el("p", {class: "small mute"}, "Remove from this bridge: use this to make an assistant personal only or work only. Afterwards, also take away its GitHub access to that repository, and ask it to sort what it knows about you. Off: the assistant may not read or write, and anything it writes is removed. Bridge only: may do anything inside the bridge, and asks you before anything outside it. Trusted: may also do things outside that are easy to undo. Full: acts without asking."));
+}
+function mailCard(b){
+  const holder = b.cfg.mail_holder || "claude", list = b.cfg.mail_readers || [];
+  const card = el("div", {class: "card"}, el("strong", null, "Who may ask " + nameOf(b, holder) + " about your email"),
+    el("div", {class: "small mute"}, "Ticked assistants get answers about your email without asking you each time, and every question shows in Activity. Everyone else, and every work assistant, is refused and can only ask when you are free or busy. Sending, deleting, booking or replying always waits for your tap."));
+  for (const a in b.cfg.assistants) {
+    if (["greig", "tester", holder, "claude-code"].includes(a)) continue;
+    const cb = el("input", {type: "checkbox", style: "margin-right:8px", onchange: () => saveConfig(b, (c) => {
+      const s = new Set(c.mail_readers || []); if (cb.checked) s.add(a); else s.delete(a); c.mail_readers = [...s]; },
+      b.cfg.assistants[a].label + (cb.checked ? " may now ask about your email." : " can no longer ask about your email."))});
+    cb.checked = list.includes(a);
+    card.append(el("label", {style: "font-weight:400;margin:8px 0 0"}, cb, b.cfg.assistants[a].label));
+  }
+  if (!list.length) card.append(el("div", {class: "small mute", style: "margin-top:8px"}, "Nobody is on the list."));
+  return card;
 }
 function setupPrompt(name, label, b, wake){
   const dir = "~/" + b.repo.split("/")[1];
