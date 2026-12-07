@@ -296,16 +296,22 @@ function renderNeeds(){
   if (waiting.length) box.append(el("div", {class: "card small mute"}, waiting.length + " decision(s) sent. The steward applies them within about a minute."));
 }
 
+const unticked = {};  // lines Greig has unticked, kept across the automatic refresh
 function importList(p){
   const box = el("div", {style: "margin-top:10px"}, el("div", {class: "small mute"}, p.meta.kind === "misplaced"
     ? "Untick any line you do not want moved. Unticked lines are discarded."
     : "Untick any line you do not want kept. Soul lines are read by every assistant on both bridges. Memory lines stay on this bridge."));
   p.body.split("\n").forEach((line, i) => {
     const m = line.match(/^- \[(soul|memory)\] \{([^}]*)\} (.+)$/); if (!m) return;
-    const cb = el("input", {type: "checkbox", "data-i": String(i), style: "margin-right:8px;flex:none"}); cb.checked = true;
+    const off = unticked[p.meta.id] || (unticked[p.meta.id] = new Set());
+    const cb = el("input", {type: "checkbox", "data-i": String(i), "data-k": m[1], style: "margin-right:8px;flex:none",
+      onchange: () => { if (cb.checked) off.delete(i); else off.add(i); }}); cb.checked = !off.has(i);
     box.append(el("label", {style: "display:flex;align-items:baseline;font-weight:400;margin:6px 0"}, cb,
       el("span", null, el("span", {class: "chip " + (m[1] === "soul" ? "shared" : p.b.side)}, m[1]), " ", m[3], el("span", {class: "mute small"}, "  (" + m[2] + ")"))));
   });
+  const all = (kind, on) => box.querySelectorAll("input").forEach((x) => { if (!kind || x.dataset.k === kind) { x.checked = on; x.dispatchEvent(new Event("change")); } });
+  const link = (text, kind, on) => el("a", {href: "#", style: "margin-right:14px", onclick: (e) => { e.preventDefault(); all(kind, on); }}, text);
+  box.append(el("div", {class: "small", style: "margin-top:8px"}, link("Untick all soul lines", "soul", false), link("Untick everything", "", false), link("Tick everything", "", true)));
   p.box = box; return box;
 }
 function newId(){ const d = new Date().toISOString().replace(/[-:]/g, ""); return d.slice(0, 8) + "-" + d.slice(9, 15) + "-" + Math.floor(Math.random() * 65536).toString(16).padStart(4, "0"); }
