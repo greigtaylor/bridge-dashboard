@@ -2,7 +2,6 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Assistant bridge</title>
@@ -190,7 +189,7 @@ function sentence(r, it){
   if (r.kind === "message") { const to = nameOf(r.b, r.to); return who + " sent " + to + " a note about “" + (m.subject || r.title) + "”"; }
   if (r.kind === "memory") return who + " remembered: “" + ((it && firstLine(it.body)) || r.title) + "”";
   if (r.kind === "skills") return who + " reported its skills: " + ((it && firstLine(it.body)) || "list updated");
-  if (r.kind === "soul") return "Your soul file gained a line, suggested by " + nameOf(r.b, r.from) + ": “" + ((it && firstLine(it.body)) || r.title) + "”";
+  if (r.kind === "soul") return "My preferences gained a line, suggested by " + nameOf(r.b, r.from) + ": “" + ((it && firstLine(it.body)) || r.title) + "”";
   return who + " shared a file: " + r.title;
 }
 function dayOf(d){ const n = new Date(), y = new Date(n - 864e5);
@@ -288,7 +287,7 @@ function renderNeeds(){
       el("div", null, el("strong", null, m.subject || "(no subject)"), " ",
          el("span", {class: "chip " + b.side}, b.side + " bridge")),
       el("div", {class: "small mute"}, nameOf(b, m.from) + (m.to && m.to !== "greig" ? " to " + nameOf(b, m.to) : "") +
-         " · " + when(idTime(m.id)) + " · " + ({misplaced: "in the wrong place", import: "import to review", soul: "soul change", action: "wants to act outside the bridge", "entry-conflict": "two facts disagree"}[m.kind] || m.kind || "message")),
+         " · " + when(idTime(m.id)) + " · " + ({misplaced: "in the wrong place", import: "import to review", soul: "change to My preferences", action: "wants to act outside the bridge", "entry-conflict": "two facts disagree"}[m.kind] || m.kind || "message")),
       el("div", {class: "small", style: "margin-top:6px"}, "Why you are being asked: " + (m.reason || "an assistant asked") + "."),
       (m.kind === "import" || m.kind === "misplaced") ? importList(p) : el("pre", null, p.body || "(no text)"));
     if (p.files.length) card.append(el("div", {class: "small", style: "margin-top:8px"}, "Attached: ",
@@ -312,18 +311,18 @@ const unticked = {};  // lines Greig has unticked, kept across the automatic ref
 function importList(p){
   const box = el("div", {style: "margin-top:10px"}, el("div", {class: "small mute"}, p.meta.kind === "misplaced"
     ? "Untick any line you do not want moved. Unticked lines are discarded."
-    : "Untick any line you do not want kept. Soul lines are read by every assistant on both bridges. Memory lines stay on this bridge."));
+    : "Untick any line you do not want kept. Preference lines are read by every assistant on both bridges. Memory lines stay on this bridge."));
   p.body.split("\n").forEach((line, i) => {
     const m = line.match(/^- \[(soul|memory)\] \{([^}]*)\} (.+)$/); if (!m) return;
     const off = unticked[p.meta.id] || (unticked[p.meta.id] = new Set());
     const cb = el("input", {type: "checkbox", "data-i": String(i), "data-k": m[1], style: "margin-right:8px;flex:none",
       onchange: () => { if (cb.checked) off.delete(i); else off.add(i); }}); cb.checked = !off.has(i);
     box.append(el("label", {style: "display:flex;align-items:baseline;font-weight:400;margin:6px 0"}, cb,
-      el("span", null, el("span", {class: "chip " + (m[1] === "soul" ? "shared" : p.b.side)}, m[1]), " ", m[3], el("span", {class: "mute small"}, "  (" + m[2] + ")"))));
+      el("span", null, el("span", {class: "chip " + (m[1] === "soul" ? "shared" : p.b.side)}, m[1] === "soul" ? "preference" : m[1]), " ", m[3], el("span", {class: "mute small"}, "  (" + m[2] + ")"))));
   });
   const all = (kind, on) => box.querySelectorAll("input").forEach((x) => { if (!kind || x.dataset.k === kind) { x.checked = on; x.dispatchEvent(new Event("change")); } });
   const link = (text, kind, on) => el("a", {href: "#", style: "margin-right:14px", onclick: (e) => { e.preventDefault(); all(kind, on); }}, text);
-  box.append(el("div", {class: "small", style: "margin-top:8px"}, link("Untick all soul lines", "soul", false), link("Untick everything", "", false), link("Tick everything", "", true)));
+  box.append(el("div", {class: "small", style: "margin-top:8px"}, link("Untick all preference lines", "soul", false), link("Untick everything", "", false), link("Tick everything", "", true)));
   p.box = box; return box;
 }
 function newId(){ const d = new Date().toISOString().replace(/[-:]/g, ""); return d.slice(0, 8) + "-" + d.slice(9, 15) + "-" + Math.floor(Math.random() * 65536).toString(16).padStart(4, "0"); }
@@ -428,9 +427,9 @@ function markdown(src){
 }
 async function renderProfile(){
   const box = $("v-profile"); box.replaceChildren();
-  const files = [["personal", "shared/soul.md", "Soul: how to work with you (every assistant reads this, on both bridges)"],
+  const files = [["personal", "shared/soul.md", "My preferences: how to work with you (every assistant reads this, on both bridges)"],
                  ["personal", "personal/memory.md", "Personal memory (personal bridge only)"],
-                 ["work", "shared/soul.md", "The copy of the soul on the work bridge"],
+                 ["work", "shared/soul.md", "The copy of My preferences on the work bridge"],
                  ["work", "work/memory.md", "Work memory (work bridge only)"]];
   for (const [side, path, title] of files) {
     const b = bridges.find((x) => x.side === side); if (!b.cfg) continue;
