@@ -81,6 +81,7 @@ td.d{color:var(--mute);font-size:13px}
 </header>
 <div id="stopbar" class="hide"><button id="stopall"></button><div id="stopnote" class="small"></div></div>
 <main>
+  <div id="fresh" style="margin-top:12px"></div>
   <section id="signin" class="hide">
     <div class="card">
       <h2 style="margin-top:0">Connect this browser</h2>
@@ -131,7 +132,7 @@ let bridges = [
   { side: "personal", repo: store.get("bridge.repo.personal") || guess("assistant-bridge-personal") },
   { side: "work", repo: store.get("bridge.repo.work") || guess("assistant-bridge-work") } ];
 function guess(name){ const m = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i); return m ? m[1] + "/" + name : ""; }
-let decided = {}, filter = "all", timer = null, dirty = false;
+let decided = {}, filter = "all", timer = null, freshTimer = null, dirty = false;
 
 function el(tag, attrs, ...kids){
   const n = document.createElement(tag);
@@ -152,7 +153,7 @@ async function gh(repo, path, opts){
     method: opts.method || "GET",
     headers: { "Authorization": "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28",
                "Accept": opts.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json" },
-    body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" });
+    body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store", signal: AbortSignal.timeout(20000) });
   if (!res.ok) { const e = new Error("GitHub said " + res.status); e.status = res.status; throw e; }
   return opts.raw ? res.text() : res.json();
 }
@@ -256,11 +257,28 @@ async function loadBridge(b){
     const lists = tree.filter((t) => /^(work|personal)\/unfinished\/[^/]+\.json$/.test(t.path));
     const unfinished = await Promise.all(lists.map(async (t) => { try {
       return Object.assign(JSON.parse(await gh(b.repo, "/contents/" + t.path, { raw: true })), { path: t.path }); } catch (e) { return { path: t.path, broken: true, items: [] }; } }));
-    Object.assign(b, { tree, cfg, pending, unfinished, error: null });
+    Object.assign(b, { tree, cfg, pending, unfinished, error: null, okAt: Date.now() });
   } catch (e) { b.error = e.status || "offline"; if (!b.cfg) { b.tree = []; b.pending = []; } }
 }
+// Says when each connected bridge was last read, and warns when what is on screen is out of date.
+const STALE_MS = 120000;
+function renderFresh(){
+  const box = $("fresh"), on = live(); if (!token || !on.length) { box.replaceChildren(); return; }
+  const old = on.filter((b) => b.error || Date.now() - b.okAt > STALE_MS);
+  if (!old.length) { box.replaceChildren(el("div", {class: "small mute"}, "Updated " + clock(Math.min(...on.map((b) => b.okAt))))); return; }
+  const why = (b) => b.error === 401 ? "the key has expired or was removed" : b.error === 403 || b.error === 429 ? "GitHub is limiting how often this page may ask, which clears within the hour"
+    : b.error ? "the last try failed" : "it has not been able to check since";
+  box.replaceChildren(el("div", {class: "card need", role: "alert"}, el("strong", null, "This page is out of date."),
+    ...old.map((b) => el("div", {class: "small", style: "margin-top:4px"}, "The " + b.side + " bridge was last read at " + clock(b.okAt) + ": " + why(b) + ".")),
+    el("div", {class: "small", style: "margin-top:4px"}, "Something may be waiting for you that is not shown here."),
+    el("div", {class: "btns"}, el("button", {class: "act", onclick: async (e) => { e.target.disabled = true; e.target.textContent = "Trying"; await refresh(); renderFresh(); }}, "Try again"))));
+}
+const clock = (t) => { const d = new Date(t), time = d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  return d.toDateString() === new Date().toDateString() ? time : time + " on " + d.toLocaleDateString([], {weekday: "long", day: "numeric", month: "long"}); };
+
 async function refresh(){
   await Promise.all(bridges.map(loadBridge));
+  renderFresh();
   if (!live().length) {
     const codes = bridges.map((b) => b.error);
     if (codes.some((c) => c === 401 || c === 403 || c === 404)) { signOut("That key could not open either bridge. Check the key and the repository names."); return; }
@@ -270,8 +288,8 @@ async function refresh(){
   for (const id in decided) if (!all.some((p) => p.meta.id === id && p.meta.needs === decided[id])) delete decided[id];
   const st = $("state"); st.replaceChildren();
   for (const b of bridges) st.append(el("span", {style: "margin-right:10px"},
-    el("span", {class: "dot" + (b.cfg && !b.cfg.paused ? "" : " off")}),
-    b.side + (b.cfg ? (b.cfg.paused ? " stopped" : " running") : " not connected")));
+    el("span", {class: "dot" + (b.cfg && !b.cfg.paused && !b.error ? "" : " off")}),
+    b.side + (b.cfg ? (b.cfg.paused ? " stopped" : (b.error ? " not updating" : " running")) : " not connected")));
   render();
 }
 
@@ -723,7 +741,7 @@ function show(v){
   if (v === "assistants") renderHealth();
 }
 function signOut(msg){
-  store.del("bridge.token"); token = null; clearInterval(timer);
+  store.del("bridge.token"); token = null; clearInterval(timer); clearInterval(freshTimer); $("fresh").replaceChildren();
   $("nav").classList.add("hide"); $("stopbar").classList.add("hide"); document.querySelectorAll(".view").forEach((s) => s.classList.add("hide"));
   $("signin").classList.remove("hide"); $("signerr").textContent = msg || ""; $("state").textContent = "";
   $("repo-personal").value = bridges[0].repo; $("repo-work").value = bridges[1].repo;
@@ -732,6 +750,7 @@ async function start(){
   $("signin").classList.add("hide"); $("nav").classList.remove("hide"); show("feed");
   $("state").textContent = "Loading"; await refresh();
   clearInterval(timer); timer = setInterval(() => { if (!document.hidden && token) refresh(); }, 30000);
+  clearInterval(freshTimer); freshTimer = setInterval(() => { if (!document.hidden) renderFresh(); }, 10000);
 }
 document.querySelectorAll("#nav button").forEach((x) => x.addEventListener("click", () => show(x.dataset.v)));
 $("stopall").addEventListener("click", stopAll);
@@ -742,6 +761,7 @@ $("connect").addEventListener("click", () => {
   store.set("bridge.token", token); $("token").value = ""; start(); });
 $("signout").addEventListener("click", (e) => { e.preventDefault(); signOut(""); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && token) refresh(); });
+window.addEventListener("online", () => { if (token) refresh(); });
 if (token) start(); else signOut("");
 </script>
 </body>
