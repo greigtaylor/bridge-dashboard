@@ -73,6 +73,7 @@ td.d{color:var(--mute);font-size:13px}
   <nav id="nav" class="hide">
     <button data-v="feed" class="on">Activity</button>
     <button data-v="needs">Needs you<span id="count" class="badge hide"></span></button>
+    <button data-v="unfinished">Unfinished<span id="ucount" class="badge hide"></span></button>
     <button data-v="profile">What they know</button>
     <button data-v="skills">Skills</button>
     <button data-v="assistants">Assistants</button>
@@ -103,6 +104,8 @@ td.d{color:var(--mute);font-size:13px}
     <div class="filters" id="filters"></div>
     <div class="card" id="feedlist" style="padding:4px 12px"></div>
   </section>
+
+  <section id="v-unfinished" class="view hide"></section>
 
   <section id="v-profile" class="view hide"></section>
 
@@ -250,7 +253,10 @@ async function loadBridge(b){
       it.meta.id = it.meta.id || dir.split("/").pop(); it.b = b;
       it.files = tree.filter((x) => x.path.startsWith(dir + "/") && !x.path.endsWith("/item.md")).map((x) => x.path);
       return it; }));
-    Object.assign(b, { tree, cfg, pending, error: null });
+    const lists = tree.filter((t) => /^(work|personal)\/unfinished\/[^/]+\.json$/.test(t.path));
+    const unfinished = await Promise.all(lists.map(async (t) => { try {
+      return Object.assign(JSON.parse(await gh(b.repo, "/contents/" + t.path, { raw: true })), { path: t.path }); } catch (e) { return { path: t.path, broken: true, items: [] }; } }));
+    Object.assign(b, { tree, cfg, pending, unfinished, error: null });
   } catch (e) { b.error = e.status || "offline"; if (!b.cfg) { b.tree = []; b.pending = []; } }
 }
 async function refresh(){
@@ -270,7 +276,7 @@ async function refresh(){
 }
 
 function render(){
-  renderStop(); renderNeeds(); renderFeed(); renderAssistants();
+  renderStop(); renderNeeds(); renderUnfinished(); renderFeed(); renderAssistants();
   const n = [].concat(...live().map((b) => b.pending)).filter((p) => !decided[p.meta.id]).length;
   $("count").textContent = n; $("count").classList.toggle("hide", n === 0);
   document.title = (n ? "(" + n + ") " : "") + "Assistant bridge";
@@ -635,6 +641,77 @@ async function editSkills(b, a, data, change, done){
     await gh(b.repo, "/contents/" + path, { method: "PUT", body });
     toast(done); await refresh(); renderSkills();
   } catch (e) { toast("Could not save (" + e.message + "). Try again."); }
+}
+
+// ------------------------------------------------------------ unfinished
+let showResolved = false;
+const ST = { "needs-you": ["Needs you", "unsure"], working: ["Working", "work"], resolved: ["Resolved", "yours"] };
+function groupStatus(items){ return items.some((r) => r.it.status === "needs-you") ? "needs-you" : items.some((r) => r.it.status !== "resolved") ? "working" : "resolved"; }
+function unfinishedGroups(){
+  const groups = new Map();
+  for (const b of live().filter((x) => x.side === "work")) for (const u of b.unfinished || []) for (const it of u.items || []) {
+    const key = [b.side, slug(it.initiative), slug(it.batch)].join("|");
+    if (!groups.has(key)) groups.set(key, { b, initiative: it.initiative, batch: it.batch || "", rows: [] });
+    groups.get(key).rows.push({ it, a: u.assistant, path: u.path });
+  }
+  const out = [...groups.values()], order = { "needs-you": 0, working: 1, resolved: 2 };
+  for (const g of out) { g.status = groupStatus(g.rows); g.touched = g.rows.map((r) => r.it.touched || "").sort().pop(); }
+  return out.sort((x, y) => order[x.status] - order[y.status] || (x.touched < y.touched ? 1 : -1));
+}
+function renderUnfinished(){
+  const box = $("v-unfinished"), all = unfinishedGroups(), open = all.filter((g) => g.status !== "resolved");
+  const n = open.filter((g) => g.status === "needs-you").length;
+  $("ucount").textContent = n; $("ucount").classList.toggle("hide", n === 0);
+  box.replaceChildren(el("h2", null, "Started and not finished"));
+  if (!open.length) box.append(el("div", {class: "card mute"}, "Nobody has reported anything unfinished."));
+  for (const g of showResolved ? all : open) {
+    const left = g.rows.filter((r) => r.it.status !== "resolved"), [text, cls] = ST[g.status];
+    const card = el("div", {class: "card" + (g.status === "needs-you" ? " need" : "")},
+      el("div", {style: "display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"},
+        el("strong", null, g.initiative), g.batch ? el("span", {class: "small mute"}, g.batch) : null,
+        el("span", {class: "chip " + cls, style: "margin-left:auto"}, text)));
+    const part = (title, rows) => { if (!rows.length) return;
+      card.append(el("div", {class: "small mute", style: "margin-top:10px;font-weight:650"}, title));
+      for (const r of rows) card.append(unfinishedRow(g.b, r)); };
+    part("Not yet in Jira or Confluence", left.filter((r) => /jira|confluence/i.test(r.it.to || "")));
+    part("Other unfinished work", left.filter((r) => !/jira|confluence/i.test(r.it.to || "")));
+    if (showResolved || g.rows.length > left.length) part("Resolved", g.rows.filter((r) => r.it.status === "resolved"));
+    if (left.length) card.append(el("div", {class: "btns"}, el("button", {class: "act", onclick: (e) => { e.target.disabled = true; resolveItems(g.b, left, e.target); }},
+      left.length > 1 ? "Resolve all " + left.length : "Resolve")));
+    box.append(card);
+  }
+  box.append(el("p", {class: "small"}, el("a", {href: "#", onclick: (e) => { e.preventDefault(); showResolved = !showResolved; renderUnfinished(); }}, showResolved ? "Hide what is resolved" : "Show what was resolved in the last two weeks")));
+  const who = el("div", {class: "card small"});
+  for (const b of live().filter((x) => x.side === "work")) for (const a in b.cfg.assistants) {
+    if (a === "greig" || a === "tester" || !b.cfg.assistants[a].enabled) continue;
+    const u = (b.unfinished || []).find((x) => x.assistant === a || x.path.endsWith("/" + a + ".json"));
+    const age = u && u.checked ? (Date.now() - new Date(u.checked)) / 864e5 : null;
+    who.append(el("div", {class: u && u.broken ? "stale" : age === null || age > 2 ? "stale" : "mute"}, b.cfg.assistants[a].label + ": " +
+      (u && u.broken ? "its list could not be read" : age === null ? "has not reported any list yet, so this page cannot speak for it" : "list last confirmed " + when(new Date(u.checked)))));
+  }
+  box.append(el("h2", null, "How current this is"), who,
+    el("p", {class: "small mute"}, "Each assistant keeps its own list. Resolve closes an item here only: it does not write anything to Jira or Confluence."));
+}
+function unfinishedRow(b, r){
+  const it = r.it, bits = [nameOf(b, r.a)];
+  if (it.to) bits.push((it.status === "resolved" ? "for " : "going to ") + it.to);
+  if (it.waiting) bits.push("waiting on " + (it.waiting.toLowerCase() === "greig" ? "you" : it.waiting));
+  if (it.touched) bits.push(when(new Date(it.touched)));
+  return el("div", {style: "display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line)"},
+    el("div", {class: "what"}, it.what, it.note ? el("span", {class: "prev"}, it.note) : null, el("span", {class: "prev"}, bits.join(" · "))),
+    it.status === "resolved" ? null : el("a", {href: "#", class: "small", onclick: (e) => { e.preventDefault(); resolveItems(b, [r]); }}, "Resolve"));
+}
+async function resolveItems(b, rows, btn){
+  try {
+    for (const path of new Set(rows.map((r) => r.path))) {
+      const ids = rows.filter((r) => r.path === path).map((r) => r.it.id);
+      const c = await gh(b.repo, "/contents/" + path), fresh = JSON.parse(unb64(c.content));
+      for (const it of fresh.items) if (ids.includes(it.id) && it.status !== "resolved") {
+        it.status = "resolved"; it.touched = new Date().toISOString().slice(0, 19) + "Z"; it.note = "Resolved by you on the dashboard"; delete it.waiting; }
+      await gh(b.repo, "/contents/" + path, { method: "PUT", body: { message: "greig resolved unfinished work", content: b64(JSON.stringify(fresh, null, 1) + "\n"), sha: c.sha } });
+    }
+    toast("Resolved."); await refresh();
+  } catch (e) { toast("Could not save (" + e.message + "). Try again."); if (btn) btn.disabled = false; }
 }
 
 function show(v){
