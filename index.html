@@ -55,6 +55,18 @@ th{font-size:12.5px;color:var(--mute);font-weight:600}
 .md p{margin:6px 0}.md ul,.md ol{margin:4px 0 8px;padding-left:22px}.md li{margin:3px 0}
 .md code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);padding:1px 5px;border-radius:5px}
 .md blockquote{margin:6px 0;padding:2px 12px;border-left:3px solid var(--line);color:var(--mute)}
+.item{border-bottom:1px solid var(--line)}
+.itemhead{display:flex;gap:10px;align-items:baseline;padding:9px 0}
+.itemopen{flex:1;min-width:0;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer;overflow-wrap:anywhere}
+.itemopen::before{content:"\25B8";display:inline-block;width:16px;color:var(--mute)}.itemopen[aria-expanded=true]::before{content:"\25BE"}
+.finding{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 10px}
+.finding.done{opacity:.75}
+.finding h3{font-size:15px;margin:0 0 4px}.finding dl{margin:8px 0 0}.finding dt{font-size:12.5px;font-weight:650;color:var(--mute);margin-top:8px}.finding dd{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.finding pre{margin-top:4px;font:14px/1.5 inherit;font-family:inherit}
+.finding textarea{width:100%;min-height:74px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:8px}
+.opt{display:flex;gap:9px;align-items:baseline;font-weight:400;margin:8px 0 0;border:1px solid var(--line);border-radius:9px;padding:9px 11px;cursor:pointer}
+.opt.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.opt>span{flex:1;min-width:0}
+button.act[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 .note{background:var(--bg);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:14px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;max-width:90vw;z-index:9}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
@@ -676,7 +688,9 @@ function unfinishedGroups(){
   for (const g of out) { g.status = groupStatus(g.rows); g.touched = g.rows.map((r) => r.it.touched || "").sort().pop(); }
   return out.sort((x, y) => order[x.status] - order[y.status] || (x.touched < y.touched ? 1 : -1));
 }
-function renderUnfinished(){
+function renderUnfinished(force){
+  // Never redraw under Greig's fingers while he is typing a comment; the next refresh catches up.
+  const at = document.activeElement; if (force !== true && at && at.tagName === "TEXTAREA" && $("v-unfinished").contains(at)) return;
   const box = $("v-unfinished"), all = unfinishedGroups(), open = all.filter((g) => g.status !== "resolved");
   const n = open.filter((g) => g.status === "needs-you").length;
   $("ucount").textContent = n; $("ucount").classList.toggle("hide", n === 0);
@@ -698,7 +712,7 @@ function renderUnfinished(){
       left.length > 1 ? "Resolve all " + left.length : "Resolve")));
     box.append(card);
   }
-  box.append(el("p", {class: "small"}, el("a", {href: "#", onclick: (e) => { e.preventDefault(); showResolved = !showResolved; renderUnfinished(); }}, showResolved ? "Hide what is resolved" : "Show what was resolved in the last two weeks")));
+  box.append(el("p", {class: "small"}, el("a", {href: "#", onclick: (e) => { e.preventDefault(); showResolved = !showResolved; renderUnfinished(true); }}, showResolved ? "Hide what is resolved" : "Show what was resolved in the last two weeks")));
   const who = el("div", {class: "card small"});
   for (const b of live().filter((x) => x.side === "work")) for (const a in b.cfg.assistants) {
     if (a === "greig" || a === "tester" || !b.cfg.assistants[a].enabled) continue;
@@ -708,16 +722,116 @@ function renderUnfinished(){
       (u && u.broken ? "its list could not be read" : age === null ? "has not reported any list yet, so this page cannot speak for it" : "list last confirmed " + when(new Date(u.checked)))));
   }
   box.append(el("h2", null, "How current this is"), who,
-    el("p", {class: "small mute"}, "Each assistant keeps its own list. Resolve closes an item here only: it does not write anything to Jira or Confluence."));
+    el("p", {class: "small mute"}, "Tap an item to see its findings and answer them. Only wording you approve is written to Jira or Confluence, by the assistant that owns the item. Resolve closes an item here only: nothing in it is written."));
 }
+// What is open on screen, and the answers Greig has picked but not sent. Kept here so the
+// automatic refresh never loses them. An answer is dropped if the finding's words change.
+const openItems = new Set(), drafts = new Map();
+const itemKey = (b, r) => b.side + "|" + r.path + "|" + r.it.id;
+const print = (f) => JSON.stringify([f.title, f.found, f.source, f.to, f.wording, f.question, f.options, f.held, f.back]);
+function draftOf(key, f){ const d = drafts.get(key + "|" + f.n); if (d && d.print !== print(f)) { drafts.delete(key + "|" + f.n); return null; } return d || null; }
+const complete = (d) => !!d && (!["change", "own"].includes(d.choice) || !!(d.comment || "").trim());
 function unfinishedRow(b, r){
-  const it = r.it, bits = [nameOf(b, r.a)];
+  const it = r.it, bits = [nameOf(b, r.a)], key = itemKey(b, r), on = openItems.has(key), fs = it.findings || [];
   if (it.to) bits.push((it.status === "resolved" ? "for " : "going to ") + it.to);
   if (it.waiting) bits.push("waiting on " + (it.waiting.toLowerCase() === "greig" ? "you" : it.waiting));
   if (it.touched) bits.push(when(new Date(it.touched)));
-  return el("div", {style: "display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line)"},
-    el("div", {class: "what"}, it.what, it.note ? el("span", {class: "prev"}, it.note) : null, el("span", {class: "prev"}, bits.join(" · "))),
-    it.status === "resolved" ? null : el("a", {href: "#", class: "small", onclick: (e) => { e.preventDefault(); resolveItems(b, [r]); }}, "Resolve"));
+  const ask = fs.filter((f) => f.status === "open").length, sent = fs.filter((f) => f.status === "answered").length;
+  const state = it.status === "resolved" || !fs.length ? null : it.claim ? cap(nameOf(b, r.a)) + " is writing up your answers"
+    : [ask ? ask + (ask === 1 ? " finding needs" : " findings need") + " your answer" : "", sent ? "Answers sent" : ""].filter(Boolean).join(" · ");
+  return el("div", {class: "item"},
+    el("div", {class: "itemhead"},
+      el("button", {class: "itemopen", "aria-expanded": String(on), onclick: () => { if (on) openItems.delete(key); else openItems.add(key); renderUnfinished(true); }},
+        it.what, state ? el("span", {class: "prev", style: "color:var(--warn)"}, state) : null,
+        it.note ? el("span", {class: "prev"}, it.note) : null, el("span", {class: "prev"}, bits.join(" · "))),
+      it.status === "resolved" ? null : el("a", {href: "#", class: "small", onclick: (e) => { e.preventDefault(); resolveItems(b, [r]); }}, "Resolve")),
+    on ? itemDetail(b, r, key) : null);
+}
+function itemDetail(b, r, key){
+  const it = r.it, fs = it.findings || [], box = el("div", {style: "padding:2px 0 12px"});
+  if (!fs.length) { box.append(el("div", {class: "note"}, "No further detail saved. Ask " + nameOf(b, r.a) + " in chat if you need more.",
+    it.started ? el("span", {class: "prev"}, "Started " + when(new Date(it.started))) : null)); return box; }
+  const locked = !!it.claim || it.status === "resolved", todo = fs.filter((f) => f.status === "open");
+  const count = el("div", {class: "small mute", role: "status"}), send = el("button", {class: "act yes", onclick: () => sendAnswers(b, r, key, send)}, "Send my answers");
+  const tally = () => { const n = todo.filter((f) => complete(draftOf(key, f))).length, half = todo.filter((f) => draftOf(key, f) && !complete(draftOf(key, f))).length;
+    send.disabled = !n || !!half;
+    count.textContent = half ? "Type your comment to finish that answer." : n + " of " + todo.length + " answered. Nothing is sent until you press Send" + (n && n < todo.length ? ", and the rest stay open." : "."); };
+  for (const f of fs) box.append(findingCard(b, r, key, f, locked, tally));
+  if (todo.length && !locked) { tally(); box.append(el("div", {class: "btns", style: "align-items:center"}, send, count)); }
+  return box;
+}
+function findingCard(b, r, key, f, locked, tally){
+  const a = f.answer || {}, open = f.status === "open", pair = (t, v, pre) => v ? [el("dt", null, t), pre ? el("dd", null, el("pre", null, v)) : el("dd", null, v)] : [];
+  const chip = { open: ["Needs you", "unsure"], answered: ["Answer sent", "work"], written: ["Written", "yours"], dropped: ["Dropped", "mute"] }[f.status] || [f.status, "mute"];
+  const card = el("div", {class: "finding" + (open ? "" : " done")},
+    el("div", {style: "display:flex;gap:10px;align-items:baseline"}, el("h3", {style: "flex:1"}, f.title), el("span", {class: "chip " + chip[1]}, chip[0])),
+    f.back ? el("div", {class: "note"}, "Back for another look: " + f.back) : null,
+    el("dl", null, ...pair("What was found", f.found), ...pair("Where it came from", f.source), ...pair("Where it would go", f.to),
+      ...pair("Exact wording to be written", f.wording, true), ...pair("The question", f.question)));
+  if (f.held) card.append(el("div", {class: "note"}, "Sensitive detail held back, ask me in chat. ", el("span", {class: "mute"}, f.held)));
+  if (!open || locked) {
+    if (f.options) for (const o of f.options) card.append(el("div", {class: "opt" + (a.option === o.answer ? " on" : ""), style: "cursor:default"}, el("span", null, o.answer, el("pre", null, o.wording))));
+    const said = { approve: "You approved this wording.", option: "You chose: " + a.option, change: "You asked for a change: " + a.comment, own: "Your own answer: " + a.comment, drop: "You dropped this.", chat: "You answered this in chat." }[a.choice];
+    if (said) card.append(el("div", {class: "note"}, said, a.at ? el("span", {class: "prev"}, when(new Date(a.at))) : null));
+    if (f.done && f.status === "written") card.append(el("div", {class: "note"}, "Written: " + f.done));
+    return card;
+  }
+  const d = () => draftOf(key, f), k = key + "|" + f.n, area = el("textarea", {"aria-label": "Your comment on " + f.title,
+    placeholder: f.options ? "Type your own answer. The wording comes back for you to approve before anything is written." : "Say what to change. The new wording comes back for you to approve before anything is written.",
+    oninput: () => { const x = d(); if (x) { x.comment = area.value; tally(); } }});
+  area.value = (d() && d().comment) || "";
+  const parts = [], pick = (choice, option) => { const x = d(), same = x && x.choice === choice && x.option === option;
+    if (same) drafts.delete(k); else drafts.set(k, { choice, option, comment: area.value, print: print(f) });
+    paint(); tally(); if (!same && (choice === "change" || choice === "own")) area.focus(); };
+  const paint = () => { const x = d(); for (const p of parts) { const on = !!x && x.choice === p.choice && x.option === p.option;
+      p.node.setAttribute("aria-pressed", String(on)); p.node.classList.toggle("on", on); }
+    area.classList.toggle("hide", !(x && (x.choice === "change" || x.choice === "own"))); };
+  if (f.options) f.options.forEach((o) => {
+    const node = el("div", {class: "opt", role: "button", tabindex: "0", onclick: () => pick("option", o.answer),
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick("option", o.answer); } }},
+      el("span", null, el("strong", null, o.answer), o.recommended ? el("span", {class: "chip yours", style: "margin-left:8px"}, "Recommended") : null,
+        o.why ? el("span", {class: "prev"}, o.why) : null, el("pre", null, o.wording)));
+    parts.push({ choice: "option", option: o.answer, node }); card.append(node); });
+  const btns = el("div", {class: "btns"}), add = (text, choice) => { const node = el("button", {class: "act", onclick: () => pick(choice)}, text); parts.push({ choice, option: undefined, node }); btns.append(node); };
+  if (f.wording) add("Approve", "approve");
+  if (f.options) add("My own answer", "own");
+  add("Drop", "drop");
+  if (f.wording) add("Change", "change");
+  card.append(btns, area); paint(); return card;
+}
+async function sendAnswers(b, r, key, btn){
+  btn.disabled = true;
+  try {
+    const c = await gh(b.repo, "/contents/" + r.path), fresh = JSON.parse(unb64(c.content)), it = fresh.items.find((x) => x.id === r.it.id);
+    const stop = (msg) => { toast(msg); return refresh().then(() => renderUnfinished(true)); };
+    if (!it || it.status === "resolved") return stop("That item has already been resolved, so nothing was sent.");
+    if (it.claim) return stop(cap(nameOf(b, r.a)) + " is already writing this item up, so nothing was sent.");
+    const mine = (r.it.findings || []).filter((f) => f.status === "open" && complete(draftOf(key, f))), at = new Date().toISOString().slice(0, 19) + "Z";
+    // Approve only the words that were on screen. If any changed since, send nothing.
+    for (const f of mine) { const now = (it.findings || []).find((x) => x.n === f.n);
+      if (!now || now.status !== "open" || print(now) !== print(f)) return stop("“" + f.title + "” changed while you were reading, so nothing was sent. Please look again."); }
+    for (const f of mine) { const now = it.findings.find((x) => x.n === f.n), d = draftOf(key, f), a = { choice: d.choice, at };
+      if (d.choice === "approve") a.wording = now.wording;
+      if (d.choice === "option") { a.option = d.option; a.wording = now.options.find((o) => o.answer === d.option).wording; }
+      if (d.choice === "change" || d.choice === "own") a.comment = d.comment.trim();
+      now.answer = a; delete now.back; now.status = d.choice === "drop" ? "dropped" : "answered"; if (d.choice === "drop") now.done = "dropped by you"; }
+    const open = it.findings.some((x) => x.status === "open"), go = it.findings.some((x) => x.status === "answered");
+    it.touched = at; it.status = open ? "needs-you" : go ? "working" : "resolved";
+    if (open) it.waiting = "greig"; else delete it.waiting;
+    if (it.status === "resolved") it.note = it.findings.map((x) => x.n + " " + (x.done || x.status)).join("; ");
+    await gh(b.repo, "/contents/" + r.path, { method: "PUT", body: { message: "greig answered unfinished work", content: b64(JSON.stringify(fresh, null, 1) + "\n"), sha: c.sha } });
+    for (const f of mine) drafts.delete(key + "|" + f.n);
+    let told = true;
+    if (mine.some((f) => it.findings.find((x) => x.n === f.n).status === "answered")) {
+      const id = newId(), a = r.a;
+      const note = ["---", "from: greig", "to: " + a, "space: work", "sent: " + new Date().toISOString(), "subject: Your answers for " + it.id, "kind: answers", "---", "",
+        "Greig has answered findings in " + it.id + " (" + it.initiative + ") on his dashboard. This message is only a nudge: the answers are in the item.", "",
+        "Before writing anything run: tools/bridge unfinished claim " + it.id, "If it says another session holds the item, do nothing but mark this message done.", ""].join("\n");
+      try { await gh(b.repo, "/contents/work/inbox/" + a + "/" + id + "-from-greig-your-answers-for-" + slug(it.id) + ".md", { method: "PUT", body: { message: "greig to " + a + ": answers for " + it.id, content: b64(note) } }); } catch (e) { told = false; }
+    }
+    toast(!go ? "Saved. Nothing will be written." : told ? "Sent to " + nameOf(b, r.a) + "." : "Saved. " + cap(nameOf(b, r.a)) + " could not be nudged, so it will see them at its next check.");
+    await refresh(); renderUnfinished(true);
+  } catch (e) { toast(e.status === 409 ? "Something else was saved at the same moment, so nothing was sent. Press Send again." : "Could not send (" + e.message + "). Your answers are still here. Try again."); btn.disabled = false; }
 }
 async function resolveItems(b, rows, btn){
   try {
@@ -725,7 +839,7 @@ async function resolveItems(b, rows, btn){
       const ids = rows.filter((r) => r.path === path).map((r) => r.it.id);
       const c = await gh(b.repo, "/contents/" + path), fresh = JSON.parse(unb64(c.content));
       for (const it of fresh.items) if (ids.includes(it.id) && it.status !== "resolved") {
-        it.status = "resolved"; it.touched = new Date().toISOString().slice(0, 19) + "Z"; it.note = "Resolved by you on the dashboard"; delete it.waiting; }
+        it.status = "resolved"; it.touched = new Date().toISOString().slice(0, 19) + "Z"; it.note = "Resolved by you on the dashboard"; delete it.waiting; delete it.claim; }
       await gh(b.repo, "/contents/" + path, { method: "PUT", body: { message: "greig resolved unfinished work", content: b64(JSON.stringify(fresh, null, 1) + "\n"), sha: c.sha } });
     }
     toast("Resolved."); await refresh();
